@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
   <title id="title">Production Release</title>
-  <desc id="desc">A Codex Agent Skill that moves a release from request through review, publication, and consumer verification.</desc>
+  <desc id="desc">An Agent Skill that moves a release from request through review, publication, and consumer verification.</desc>
 
   <rect width="1200" height="420" rx="24" fill="#111315"/>
 
@@ -16,7 +16,7 @@
 
     <g transform="translate(2 276)">
       <text x="0" y="0" fill="#6F777D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">CURRENT RELEASE</text>
-      <text x="0" y="28" fill="#F6F7F8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700">v0.1.1</text>
+      <text x="0" y="28" fill="#F6F7F8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700">v0.2.0</text>
       <line x1="142" y1="-14" x2="142" y2="34" stroke="#31363A"/>
       <text x="168" y="0" fill="#6F777D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">DELIVERY</text>
       <text x="168" y="28" fill="#F6F7F8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700">END TO END</text>
