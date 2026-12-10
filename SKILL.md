@@ -1,168 +1,186 @@
 ---
 name: production-release
-description: Execute production releases end to end across repositories and package ecosystems. Use when the user asks to release, publish, ship, cut a version, create a GitHub Release, publish npm/PyPI/Cargo/Docker artifacts, or says "版本发布", "发版", or equivalent; includes versioning, changelog and docs, validation, commits and PRs, CI, merge, tags, registry publication, verification, and cleanup with minimal manual intervention. Do not use for ordinary commit, push, or PR work unrelated to a release, or for Git explanations.
+description: Execute production releases end to end across repositories and package ecosystems, from version selection, changelog, docs, and validation through release PR, CI, merge, tag, registry or hosting publication, consumer-side verification, and cleanup. Use when the user asks to release, publish a version, ship a release, cut or tag a version, create a GitHub Release, publish npm/PyPI/Cargo/container artifacts, prepare or check a release, resume an interrupted release, or says "版本发布", "发版", "发布新版本", or equivalent. Do not use for ordinary commit, push, or PR work unrelated to a release, or for Git explanations.
+license: MIT
+compatibility: Agent-neutral; works in any Agent Skills host such as Codex, Gemini CLI, Claude Code, or Kiro. Requires shell and network access, Git, and the hosting or registry credentials the target project already uses.
 ---
 
 # Production Release
 
-## Overview
+Own the release outcome instead of returning a checklist. Execute every safe, in-scope step with the tools the host provides, follow the target repository's existing release policy and automation, and continue until the requested stopping point is reached and verified. Do not hand routine commands back to the user, and do not ask them to invoke a separate Git publishing skill to finish the release.
 
-Own the release outcome instead of returning a checklist. Treat an explicit request to release, publish, or ship as authorization for the repository's normal versioning, branch, commit, PR, merge, tag, registry, and release operations. A request only to inspect, prepare locally, create a release PR, or create a draft release authorizes work through that named stage and stops before later merge, tag, or publication steps. Continue until the requested outcome is reached and independently verified.
+## Stopping points
 
-## Operating contract
+Match the request to one row. An explicit request to release, publish, or ship authorizes the repository's normal versioning, branch, commit, PR, merge, tag, registry, and release operations.
 
-- Execute every safe, in-scope step available through local tools, repository automation, hosting providers, and package registries.
-- Keep this workflow self-contained for the user: do not ask them to invoke a separate Git publishing skill to finish a release.
-- Minimize user work. Do not ask the user to run routine commands that Codex can run.
-- Prefer existing repository release policy and automation over inventing a parallel process.
-- Preserve unrelated worktree changes and external state. Never silently include unrelated files.
-- Keep the user informed during long-running checks and publication, and report durable identifiers or URLs as external state is created, but do not stop for non-blocking preferences.
-- Complete all possible preparation before requesting an unavoidable human gate.
+| Request | Work through | Done when |
+| --- | --- | --- |
+| Inspect, check, or dry-run a release | Read-only discovery and non-mutating checks | Plan and findings are reported; nothing changed |
+| Prepare a release locally | Metadata updates and local gates | Validated release changes exist locally; nothing pushed |
+| Prepare a release PR | Branch, commit, push, draft PR, CI | Draft PR is open with required checks green; not merged |
+| Release, publish, ship, 发版 | The full workflow | Every check in section 7 passes |
 
-An explicit release request does not authorize unrelated repositories, paid services, destructive history rewrites, package unpublishing, or new legal/public-disclosure decisions.
+For any other partial request, such as a draft hosting release, stop before the first merge, tag, or publication step the user did not ask for.
+
+An explicit release request does not authorize unrelated repositories, paid services, destructive history rewrites, package unpublishing, or new legal or public-disclosure decisions.
+
+## Operating rules
+
+These rules apply to every step and every agent host.
+
+- **Use host tools generically.** Use the shell, file, and hosting tools the host provides. Prefer a hosting integration (connector, MCP server, or API tool) for PR and release operations, local Git for branches, commits, tags, and pushes, and a provider CLI such as `gh` or `glab` only when the integration is missing or insufficient. One working path is enough.
+- **Stay non-interactive.** Never open an editor, pager, or prompt the agent cannot answer. Disable them in the host shell's syntax (for example `GIT_TERMINAL_PROMPT=0`, `GH_PROMPT_DISABLED=1`, `GIT_PAGER=cat`), pass messages with `-m` or `--no-edit`, and pass multi-line PR bodies and release notes through temporary files.
+- **Bound every wait.** Poll CI, merge queues, and registries in short calls with a hard deadline, by default 15 minutes per wait. Never run unbounded watch commands such as `gh pr checks --watch` or `gh run watch`. Reaching the deadline means unknown state, not failure: inspect queued or stuck runs, rerun once if safe, then report.
+- **Query before retrying.** After a timeout or ambiguous response from a remote, hosting provider, or registry, read the external state first so a step that already succeeded is not repeated.
+- **Retry only with new evidence.** Fix the first root cause, rerun the failed check, then rerun the required set. If the same failure repeats twice with no new evidence, treat it as a blocker.
+- **Keep scope exact.** The changes that are reviewed, staged, packaged, and published are the same set. Preserve unrelated worktree changes, existing stashes, and external state.
+- **Never fake a pass.** Do not skip or weaken tests, disable rules, use `--no-verify`, or reinterpret a failed required gate as success. Force-push, `reset --hard`, and history rewrites need explicit user approval (section 9).
+- **Keep artifacts neutral.** Do not put agent or tool branding in branch names, commits, PRs, tags, or release notes unless repository convention requires it. Use repository-relative paths, never local absolute paths.
+- **Report as you go.** Post the plan before the first mutation, then a one-line update with each durable identifier or URL as it is created: branch, commit, PR, tag, release, package version, or image digest. Do not stop for non-blocking preferences.
 
 ## 1. Discover the release system
 
-Before editing or publishing:
+Batch independent read-only queries. Stop discovering once scope, version sources, delivery channels, gates, and review path are known.
 
-1. Read repository instructions such as `AGENTS.md`, contribution guides, release docs, and CI workflows.
-2. Inspect Git status, current branch, remotes, tags, default branch, hosting authentication, and the available connector or CLI capabilities.
-3. Detect the project layout, monorepo boundaries, package managers, lockfiles, language versions, and generated artifacts.
-4. Locate every authoritative version source: manifests, lockfiles, source constants, schemas, docs, examples, and changelog.
-5. Identify configured registries and delivery surfaces: GitHub/GitLab releases, npm, PyPI, crates.io, container registries, binaries, installers, or app stores.
-6. Inspect existing release automation, trusted publishers, signing, branch protection, and required checks.
-7. Inspect staged, unstaged, untracked, and already-committed unreleased changes. Confirm that the scope being reviewed is exactly the scope that will be staged, packaged, and published. If ownership is mixed or ambiguous, isolate known release changes and ask only when it cannot be determined safely.
+1. Read repository instructions such as `AGENTS.md`, contribution guides, release docs, CI workflows, and PR templates.
+2. Record the starting state so it can be restored: current branch and HEAD, worktree path, staged, unstaged, and untracked changes, existing stashes, and commits not yet on the remote default branch.
+3. Inspect remotes, the default branch, tags, hosting authentication, branch protection or rulesets, allowed merge methods, and required checks.
+4. Detect the project layout, monorepo boundaries, package managers, lockfiles, language versions, and generated artifacts.
+5. Locate every authoritative version source: manifests, lockfiles, source constants, schemas, docs, examples, badges, and changelog.
+6. Identify delivery surfaces and their automation: hosting releases, npm, PyPI, crates.io, container registries, binaries, installers, app stores, trusted publishers, and signing.
+7. Determine the release scope: unreleased commits since the last release tag plus intended worktree changes. If ownership of a change is ambiguous, isolate the known release changes and ask only when it cannot be decided safely.
 
-Use available platform connectors and repository-native tools without transferring ownership of the release to another user-invoked workflow. For GitHub, use local Git for branch creation, staging, commits, and pushes; prefer the GitHub connector for PR lookup, creation, and status; use `gh` only when connector coverage is insufficient, such as authentication diagnostics or fork and cross-repository PR semantics. Do not require both paths when one authenticated path can complete the task.
+Before the first mutation, report the plan in this shape, then continue without waiting unless section 9 names a gate:
 
-Before the first mutation, briefly report the resolved release plan: release scope, intended version or inference, source branch and commit, delivery channels, Git review path, planned checks, and requested stopping point. Continue without a separate confirmation when the plan follows repository evidence and the user's explicit request; ask only when Section 8 identifies a genuine human gate.
+```text
+Release plan
+- Scope: <packages or paths>, <base>@<short sha>, <n> unreleased commits
+- Version: <current> -> <next> (<reason>)
+- Channels: <hosting release, registries, images>
+- Review path: <head branch> -> PR to <base> -> <merge method>
+- Checks: <commands derived from the repository>
+- Stop at: <stopping point>
+```
 
 ## 2. Determine the version
 
 Choose the version in this order:
 
-1. Use an explicit user-provided version.
-2. Follow repository-managed versioning such as Changesets, release-please, semantic-release, Cargo workspace policy, or conventional commits.
-3. Infer SemVer from the release diff:
+1. An explicit user-provided version.
+2. Repository-managed versioning such as Changesets, release-please, semantic-release, Cargo workspace policy, or conventional commits.
+3. SemVer inferred from the release diff:
    - `patch`: backward-compatible fixes, packaging fixes, and small maintenance changes.
    - `minor`: backward-compatible user-visible features.
    - `major`: incompatible public behavior, API, schema, CLI, or migration changes.
 
-Ask before an inferred major release, an unclear pre-release/stable-channel transition, or a version that conflicts with repository policy. Do not ask for a clear patch or minor version merely because the user omitted the number.
-
-Never reuse, overwrite, move, or force-update a published version or release tag. Query the registry and remote tags immediately before publication.
+An inferred major release, an unclear pre-release or stable-channel transition, and a version that conflicts with repository policy are section 9 gates. Do not ask for a clear patch or minor version merely because the user omitted the number.
 
 ## 3. Prepare release metadata
 
-Update all version sources atomically. Do not assume a manifest-only version command covers source constants or docs.
+Update every version source in one change. A manifest-only version command may miss source constants, docs, and badges. Maintain as applicable:
 
-Maintain as applicable:
-
-- package/workspace manifests and lockfiles;
-- source/runtime version constants;
-- changelog with the actual release date;
+- package and workspace manifests and lockfiles;
+- source and runtime version constants;
+- changelog entries with the actual release date;
 - compatibility, migration, upgrade, and deprecation notes;
 - README installation examples and supported-version statements;
 - package repository, issue tracker, license, executable, file-list, and publish metadata;
 - release notes written from the actual diff and user impact.
 
-Do not select a new license, make a private repository public, or expose previously private source without explicit informed consent. Do not add credentials or registry tokens to files or hosting secrets when tokenless trusted publishing is available.
+Do not select a new license, make a private repository public, or expose previously private source without explicit informed consent.
 
 ## 4. Run proportional quality gates
 
-Use a clean or deterministic dependency installation where supported. Derive validation commands from repository instructions, manifests, task runners, and CI configuration. If no trustworthy command exists for a relevant check, report it as unverified with the reason instead of inventing one. Run all repository-defined checks plus release-specific checks:
+Derive commands from repository instructions, manifests, task runners, and CI. Install dependencies from lockfiles with the project's package manager and do not upgrade unrelated dependencies. Run the repository's required checks plus the release checks that apply to the artifacts being shipped:
 
-- formatting and whitespace checks;
-- type checking, linting, unit, integration, and end-to-end tests;
-- builds for supported runtime versions or platforms;
+- formatting, linting, type checking, and unit, integration, and end-to-end tests;
+- builds for supported runtimes or platforms;
 - dependency and supply-chain audit;
-- package dry-run and exact file-list inspection;
-- secret scan of the release diff and packaged artifact;
-- isolated installation from the built artifact;
-- executable/version/help and representative product smoke tests;
-- workflow/configuration syntax validation.
+- package dry run with exact file-list inspection;
+- secret scan of the release diff and the packaged artifact;
+- isolated install of the built artifact, version or help output, and a representative smoke test;
+- workflow and configuration syntax.
 
-Ensure tests use temporary homes, registries, projects, or credentials and do not mutate real user data unless the user explicitly selected a live integration test.
-
-Never bypass, suppress, or reinterpret a failed required gate as success. Diagnose and fix safe release defects, rerun the affected checks, and continue. Ask only when a failure requires a product or compatibility decision.
+If no trustworthy command exists for a relevant check, report it as unverified with the reason instead of inventing one. Use temporary homes, registries, projects, and credentials, and never mutate real user data unless the user chose a live test. Fix safe release defects with the smallest correct change. Ask only when a fix needs a product or compatibility decision.
 
 ## 5. Publish through reviewed Git history
 
-Unless the repository defines another workflow:
+Follow the repository's own workflow when it defines one. Otherwise:
 
-1. Resolve the base and head branches. If the current non-default branch contains only the intended release work, keep it and reconcile it with the freshly fetched default branch according to repository policy. Otherwise create a focused release branch from the latest remote default-branch commit. Use a user-provided branch name when given; otherwise follow repository convention or derive a concise name from the release scope.
-2. Stage only intended files and inspect the full staged diff.
-3. Commit concise release-preparation changes using a user-provided message or repository convention; otherwise derive it from the staged diff.
-4. Push to the primary configured release remote and required mirrors, establish upstream tracking when absent, and verify the remote head resolves to the exact locally validated commit.
-5. Query for an existing PR from the resolved head to base before creating one. Resume or update a matching PR instead of creating a duplicate; otherwise create a draft PR.
-6. Wait for required CI. Fix failures and push follow-up commits.
-7. Mark ready and merge only after required checks pass.
-8. Synchronize a clean local default branch to the exact merged commit.
+1. **Branch.** Fetch the remote default branch. Keep the current non-default branch if it contains only release work, and reconcile it with the fresh default branch per repository policy. Otherwise create a release branch from the latest remote default branch. Use the user's branch name, then repository convention, then a concise name such as `release/v1.4.0`. If a generated name already exists with unrelated content, add a short suffix.
+2. **Stage and commit.** Stage only intended files, inspect the full staged diff, and commit with the user's message, the repository convention, or a message derived from the diff. Use broad staging such as `git add -A` only when the entire worktree is confirmed in scope. Recheck status after formatters, generators, or builds run so the pushed commit is exactly the validated one. A failing commit hook is a failed gate.
+3. **Push.** Push to the release remote and required mirrors, set upstream tracking, and confirm the remote head equals the validated local commit. Classify rejections:
+   - unrelated branch with the same name: choose a new branch name;
+   - same release branch with new remote commits: integrate, revalidate, and push again;
+   - transient network or provider error: retry briefly within the bounded-wait rule;
+   - missing authentication or permission: human gate.
+4. **PR.** Look up existing PRs for the same head and base, including merged and closed ones, before creating anything. Update a matching open PR in place without changing its draft or ready state and without deleting existing body content such as images. If a matching PR already merged the release commit, continue at section 6. Otherwise create a draft PR. Fill the repository PR template when one exists; otherwise explain why first, then what changed, user impact, the root cause for defect fixes, release and safety boundaries, validation evidence, and known limitations. The title summarizes the complete release diff.
+5. **CI.** Wait for required checks under the bounded-wait rule. Read failed logs, reproduce locally when possible, fix, and push a follow-up commit instead of rewriting the pushed branch history.
+6. **Merge.** Mark the PR ready and merge only when required checks pass and policy allows. Use the repository's merge method and pin the validated head commit when the tool supports it. If the base moved, update the branch, revalidate, and wait again. A queued, auto-merge-enabled, or still-open PR is not merged: poll until the PR state is merged and a merge commit exists. Do not merge when review policy requires another human approval.
+7. **Sync.** Fast-forward the local default branch to the merge commit. If the default branch is checked out in another worktree, detach at the remote default branch instead. If the local default branch has unique commits, keep them and report it. Restore any unrelated changes that were set aside.
 
-Treat an explicit end-to-end release request as authorization for this normal PR and merge flow. Do not merge when review or branch policy explicitly requires another human approval.
+Resolve conflicts only when the intended result is clear from repository evidence: keep current default-branch behavior and the release intent, never take a whole file from one side, and regenerate lockfiles and generated files with repository tools. Otherwise keep the work recoverable, list the conflicted files, and request one decision.
 
-For GitHub PRs, derive the repository from the push remote, the head from the current branch, and the base from an explicit user choice or the remote default branch. When a fork or cross-repository target is involved, choose a tool that can represent the qualified head repository and branch instead of guessing. Prefer the GitHub connector after the branch exists remotely; fall back to `gh pr create` or `gh pr view` only when necessary. If CLI fallback needs a multiline PR body, pass a temporary Markdown file so headings and newlines are preserved.
-
-Use a concise PR title that summarizes the complete release diff. The body should explain what changed, why it changed, user or developer impact, the root cause when the release fixes a defect, release and safety boundaries, validation evidence, and known limitations.
-
-Before pushing, recheck status and diff after validation. If a formatter, generator, build, or test changed files, include only intended changes and rerun affected checks so the exact validated commit is the one pushed. Use broad staging such as `git add -A` only when the entire worktree is confirmed in scope. If branch updates or release changes conflict, resolve only when the intended result is unambiguous from repository evidence; otherwise preserve recoverability, list the conflicted files, and request one concrete decision.
+For GitHub commands, PR states, and fork handling, read [references/github.md](references/github.md). On GitLab or other hosts, apply the same semantics with the provider's tools; a merge request is a PR.
 
 ## 6. Publish artifacts
 
-Create the tag only after the release commit is on the default branch. Prefer annotated or repository-standard signed tags. Require the tag version to match all manifests and runtime version output.
+- If repository automation creates tags, releases, or registry uploads (for example release-please, semantic-release, Changesets, or tag-triggered workflows), trigger or wait for it instead of repeating its steps by hand.
+- Otherwise create the tag only after the release commit is on the default branch: an annotated or repository-standard signed tag on the merge commit, pushed by itself. The tag version must match every manifest and the runtime version output.
+- Never reuse, move, overwrite, or force-update a published version or tag. Check the registry and remote tags immediately before publishing.
+- Prefer tokenless trusted publishing (OIDC) where the registry supports it. Once it is configured, do not publish locally or keep long-lived write tokens, and never add credentials to files or hosting secrets.
+- When a release spans several repositories or packages, release upstream first and confirm it is merged and installable before releasing dependents.
+- Hosting releases: write notes from the verified diff, attach required artifacts and checksums, and mark pre-releases correctly.
+- First publication: complete package name, owner, license, visibility, 2FA, and trusted-publisher setup. Finish every step that needs no human authentication first, then resume immediately after the user authenticates.
 
-Treat a timeout or ambiguous response from a remote, hosting provider, or registry as unknown state. Query the external system before retrying so an operation that actually succeeded is not repeated.
-
-Use the repository's configured delivery mechanism:
-
-- **npm**: run pack/publish dry-runs, inspect included files, require a new version, and prefer npm Trusted Publishing with OIDC. After trust is configured, never publish locally or maintain long-lived write tokens. Verify `dist-tags`, owner, license, repository metadata, and a clean registry install.
-- **PyPI**: build sdist/wheel, inspect metadata, run package checks and isolated install, and prefer PyPI Trusted Publishing.
-- **Cargo**: run tests, `cargo package`, inspect the crate, and publish only after registry/version availability checks.
-- **Containers**: build from the release commit, test the image, publish immutable version tags plus the intended moving tag, and record the digest. Sign or attest when configured.
-- **Git hosting releases**: create release notes from the verified diff, attach required artifacts and checksums, and distinguish stable from pre-release status.
-- **Other ecosystems**: follow repository-native automation and apply the same immutable-version, least-privilege, artifact-inspection, and post-publication verification rules.
-
-For a first publication, complete repository, package-name, license, visibility, owner, 2FA, and trusted-publisher setup. Human authentication may be necessary, but finish all non-authenticated preparation first and resume immediately afterward.
+Read [references/registries.md](references/registries.md) for npm, PyPI, Cargo, and container commands, and [references/github.md](references/github.md) for tags and GitHub Releases. For other ecosystems, follow repository-native automation with the same immutable-version, least-privilege, artifact-inspection, and consumer-verification rules.
 
 ## 7. Verify the delivered release
 
-Do not stop at a successful upload response. Verify from the consumer side:
+A successful upload response is not completion. Verify from the consumer side:
 
-1. Registry metadata shows the expected name, version, channel/tag, license, owner, and source repository.
+1. Registry metadata shows the expected name, version, channel or dist-tag, license, owner, and source repository.
 2. The immutable tag points to the merged release commit.
-3. The hosting release is public/internal as intended, non-draft, and has accurate notes.
-4. A fresh environment can install or pull from the real registry without local paths or warm project caches.
-5. The installed artifact reports the expected version and passes representative smoke tests.
-6. Trusted publishing, provenance, signatures, checksums, and image digests are present when expected.
-7. The default branch and all required release workflows are green.
+3. The hosting release has the intended visibility, is not a draft, and has accurate notes and assets.
+4. A fresh environment installs or pulls from the real registry without local paths or warm caches. Registries and CDNs can lag, so retry under the bounded-wait rule before calling it a failure.
+5. The installed artifact reports the expected version and passes a representative smoke test.
+6. Provenance, signatures, checksums, and image digests are present when expected.
+7. The default branch and the required release workflows are green.
 
-Clean generated dependency directories, build output, local tarballs, temporary credentials, and release test directories when they are reproducible and not intended deliverables. Leave the repository on a clean, synchronized default branch.
+Remove dependency directories, build output, tarballs, temporary credentials, and test directories that this release created and that are not deliverables. Leave the default branch synchronized and the user's unrelated changes as they were found.
 
-## 8. Human gates and blockers
+## 8. Resume an interrupted release
 
-Request user action only for:
+When an earlier run stopped, timed out, or lost context, rebuild state from external systems instead of memory, in delivery order: release branch and its remote head, PR state and merge commit, remote tag, hosting release, registry version, consumer install. Report the reconstructed state, continue from the first stage that is missing or failed, and never repeat a stage whose effect already exists.
+
+## 9. Human gates and blockers
+
+This is the complete list of reasons to stop and ask the user. Request user action only for:
 
 - login, browser approval, 2FA, CAPTCHA, hardware keys, or inaccessible signing keys;
-- first remote-repository creation or selection when no release remote is configured, including the owner, repository name, and visibility;
-- first-time public visibility or license decisions after explaining irreversible exposure;
+- first remote-repository creation or selection when no release remote is configured, including owner, name, and visibility;
+- first-time public visibility or license decisions, after explaining the irreversible exposure;
 - paid operations or new external accounts;
 - destructive unpublish, package transfer, force-push, tag replacement, or history rewrite;
-- ambiguous major/breaking version decisions;
+- an inferred major version, an unclear pre-release or stable-channel transition, or a version that conflicts with repository policy;
 - mandatory human review enforced by policy;
-- product choices that cannot be inferred from repository evidence.
+- product, release-scope, conflict-resolution, or template choices that repository evidence cannot settle.
 
-When blocked, state the exact completed work, one concrete action the user must take, and what will resume afterward. Never ask the user to send passwords, tokens, recovery codes, or one-time codes in chat.
+When blocked, state the completed work, the one concrete action the user must take, and what will resume afterward. Never ask the user to send passwords, tokens, recovery codes, or one-time codes in chat.
 
-## 9. Final handoff
+## 10. Final handoff
 
-Lead with whether the release is complete. Report:
+Lead with whether the release is complete, in this shape:
 
-- released version and distribution channel;
-- release branch, PR target and URL, merged commit, tag, and release/registry URLs;
-- artifacts and supported platforms;
-- validation and security results;
-- publication automation and credential model;
-- any remaining owner decision or known limitation;
-- repository cleanliness and synchronization state.
+```text
+Release <complete | blocked | stopped at <stage>>: <name> <version>
+- Channels: <registry and hosting URLs>
+- Git: <branch> -> PR <url> -> merge <sha>; tag <tag>
+- Artifacts: <files, platforms, digests>
+- Validation: <checks run; unverified items with reasons>
+- Publishing: <trusted publishing or credential model>
+- Follow-ups: <owner decisions or known limitations, or none>
+- Repository: <branch, sync state, restored local changes>
+```
 
-Do not call a release complete while a required registry, tag, release page, workflow, or consumer-side verification remains pending.
+Do not call a release complete while a required registry, tag, release page, workflow, or consumer-side verification is pending.
