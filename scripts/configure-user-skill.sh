@@ -31,7 +31,9 @@ state_root="${XDG_STATE_HOME:-$user_root/.local/state}/ai-build-up"
 backup_dir=''
 
 is_current_link() {
-  [ -L "$user_target" ] && [ "$(readlink "$user_target")" = "$repo_dir" ]
+  [ -L "$user_target" ] &&
+    [ "$(readlink "$user_target")" = "$repo_dir" ] &&
+    [ "$user_target" -ef "$repo_dir" ]
 }
 
 ensure_backup_dir() {
@@ -44,8 +46,8 @@ ensure_backup_dir() {
 backup_target() {
   local label="$1"
   local target="$2"
-  ensure_backup_dir
-  mv "$target" "$backup_dir/$label"
+  ensure_backup_dir || return 1
+  mv "$target" "$backup_dir/$label" || return 1
   printf '[BACKUP] %s -> %s\n' "$target" "$backup_dir/$label"
 }
 
@@ -71,24 +73,29 @@ check_link() {
 }
 
 install_link() {
+  local target
+
   if [ ! -f "$repo_dir/SKILL.md" ]; then
     printf 'SKILL.md is missing from source repository: %s\n' "$repo_dir" >&2
     return 1
   fi
-  if [ "$repo_dir" = "$user_target" ] || [ "$repo_dir" = "$legacy_target" ]; then
-    printf 'Clone the source repository outside a Skill discovery directory before linking it.\n' >&2
-    return 1
-  fi
+  for target in "$user_target" "$legacy_target"; do
+    # Moving a link leaves its source intact, even when it points to this repository.
+    if [ ! -L "$target" ] && [ "$target" -ef "$repo_dir" ]; then
+      printf 'Clone the source repository outside a Skill discovery directory before linking it.\n' >&2
+      return 1
+    fi
+  done
 
-  mkdir -p "$(dirname "$user_target")"
+  mkdir -p "$(dirname "$user_target")" || return 1
   if ! is_current_link && { [ -e "$user_target" ] || [ -L "$user_target" ]; }; then
-    backup_target user-skill "$user_target"
+    backup_target user-skill "$user_target" || return 1
   fi
   if [ -e "$legacy_target" ] || [ -L "$legacy_target" ]; then
-    backup_target legacy-codex-skill "$legacy_target"
+    backup_target legacy-codex-skill "$legacy_target" || return 1
   fi
   if ! is_current_link; then
-    ln -s "$repo_dir" "$user_target"
+    ln -s "$repo_dir" "$user_target" || return 1
     printf '[LINKED]  %s -> %s\n' "$user_target" "$repo_dir"
   fi
 
