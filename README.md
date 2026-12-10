@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CaoLiangqiang/Xiaocao-Production-Release/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/release-v0.2.0-4ade80?style=flat-square" alt="Current release v0.2.0"></a>
+  <a href="https://github.com/CaoLiangqiang/Xiaocao-Production-Release/releases/tag/v0.2.1"><img src="https://img.shields.io/badge/release-v0.2.1-4ade80?style=flat-square" alt="Current release v0.2.1"></a>
   <a href="https://github.com/CaoLiangqiang/Xiaocao-Production-Release/actions/workflows/validate.yml"><img src="https://img.shields.io/github/actions/workflow/status/CaoLiangqiang/Xiaocao-Production-Release/validate.yml?branch=main&amp;style=flat-square&amp;label=validate" alt="Validate skill workflow status"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
   <a href="https://agentskills.io/specification"><img src="https://img.shields.io/badge/Agent%20Skill-compatible-6f777d?style=flat-square" alt="Agent Skills compatible"></a>
@@ -11,7 +11,7 @@
 
 `production-release` 是一个端到端生产发布 Agent Skill，可用于 Codex、Gemini CLI、Claude Code、Kiro 等支持 [Agent Skills](https://agentskills.io/specification) 的 agent。你只需提出一次发布请求，它会先理解目标仓库已有的版本与发布规则，再持续推进准备、审查、发布和消费端验证，而不是留下一份需要手动执行的检查清单。
 
-> 当前正式版本：[`v0.2.0`](https://github.com/CaoLiangqiang/Xiaocao-Production-Release/releases/tag/v0.2.0)
+> 当前正式版本：[`v0.2.1`](https://github.com/CaoLiangqiang/Xiaocao-Production-Release/releases/tag/v0.2.1)
 
 ## 发布链路
 
@@ -43,7 +43,7 @@
 使用 [Skills CLI](https://skills.sh/) 安装当前正式版本：
 
 ```bash
-npx skills add https://github.com/CaoLiangqiang/Xiaocao-Production-Release/tree/v0.2.0
+npx skills add https://github.com/CaoLiangqiang/Xiaocao-Production-Release/tree/v0.2.1
 ```
 
 这条命令适用于 Linux、macOS、WSL 和 Windows PowerShell。按照安装向导选择目标 agent 和生效范围：

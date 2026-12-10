@@ -103,21 +103,27 @@ Derive commands from repository instructions, manifests, task runners, and CI. I
 
 If no trustworthy command exists for a relevant check, report it as unverified with the reason instead of inventing one. Use temporary homes, registries, projects, and credentials, and never mutate real user data unless the user chose a live test. Fix safe release defects with the smallest correct change. Ask only when a fix needs a product or compatibility decision.
 
+Tie validation evidence to the tested commit SHA or to the exact candidate changes tested before committing. Record the check, relevant environment, and observed result. Link CI runs or test reports for that candidate when available. Distinguish passed, failed, and unrun checks.
+
 ## 5. Publish through reviewed Git history
 
 Follow the repository's own workflow when it defines one. Otherwise:
 
 1. **Branch.** Fetch the remote default branch. Keep the current non-default branch if it contains only release work, and reconcile it with the fresh default branch per repository policy. Otherwise create a release branch from the latest remote default branch. Use the user's branch name, then repository convention, then a concise name such as `release/v1.4.0`. If a generated name already exists with unrelated content, add a short suffix.
-2. **Stage and commit.** Stage only intended files, inspect the full staged diff, and commit with the user's message, the repository convention, or a message derived from the diff. Use broad staging such as `git add -A` only when the entire worktree is confirmed in scope. Recheck status after formatters, generators, or builds run so the pushed commit is exactly the validated one. A failing commit hook is a failed gate.
+2. **Stage and commit.** Stage only intended files and inspect the full staged diff. Use the user's message if it meets repository requirements, or derive the message from the diff. Follow the repository's commit format and any conventions its release automation reads. Use broad staging such as `git add -A` only when the entire worktree is confirmed in scope. Recheck status after formatters, generators, or builds run so the pushed commit is exactly the validated one. A failing commit hook is a failed gate.
 3. **Push.** Push to the release remote and required mirrors, set upstream tracking, and confirm the remote head equals the validated local commit. Classify rejections:
    - unrelated branch with the same name: choose a new branch name;
    - same release branch with new remote commits: integrate, revalidate, and push again;
    - transient network or provider error: retry briefly within the bounded-wait rule;
    - missing authentication or permission: human gate.
 4. **PR.** Look up existing PRs for the same head and base, including merged and closed ones, before creating anything. Update a matching open PR in place without changing its draft or ready state and without deleting existing body content such as images. If a matching PR already merged the release commit, continue at section 6. Otherwise create a draft PR. Fill the repository PR template when one exists; otherwise explain why first, then what changed, user impact, the root cause for defect fixes, release and safety boundaries, validation evidence, and known limitations. The title summarizes the complete release diff.
-5. **CI.** Wait for required checks under the bounded-wait rule. Read failed logs, reproduce locally when possible, fix, and push a follow-up commit instead of rewriting the pushed branch history.
+5. **CI.** Wait for required checks under the bounded-wait rule. Add CI evidence for the tested commit to the PR or equivalent review as it becomes available. Read failed logs, reproduce locally when possible, fix, and push a follow-up commit instead of rewriting the pushed branch history.
 6. **Merge.** Mark the PR ready and merge only when required checks pass and policy allows. Use the repository's merge method and pin the validated head commit when the tool supports it. If the base moved, update the branch, revalidate, and wait again. A queued, auto-merge-enabled, or still-open PR is not merged: poll until the PR state is merged and a merge commit exists. Do not merge when review policy requires another human approval.
 7. **Sync.** Fast-forward the local default branch to the merge commit. If the default branch is checked out in another worktree, detach at the remote default branch instead. If the local default branch has unique commits, keep them and report it. Restore any unrelated changes that were set aside.
+
+Use a concise commit subject. When the changes need explanation, describe why they were made, what changed, and any material impact. Include confirmed issue, requirement, or PR references when available and appropriate for the audience. Prefer a linked test report for the candidate. When repository policy permits local evidence, record the actual command and result.
+
+On Gerrit, let the repository's `commit-msg` hook generate or maintain a required `Change-Id`. Use `git commit -s` when the repository requires `Signed-off-by`. Check the resulting commit message and required trailers before pushing.
 
 Resolve conflicts only when the intended result is clear from repository evidence: keep current default-branch behavior and the release intent, never take a whole file from one side, and regenerate lockfiles and generated files with repository tools. Otherwise keep the work recoverable, list the conflicted files, and request one decision.
 
