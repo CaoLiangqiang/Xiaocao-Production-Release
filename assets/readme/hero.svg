@@ -16,7 +16,7 @@
 
     <g transform="translate(2 276)">
       <text x="0" y="0" fill="#6F777D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">CURRENT RELEASE</text>
-      <text x="0" y="28" fill="#F6F7F8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700">v0.2.0</text>
+      <text x="0" y="28" fill="#F6F7F8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700">v0.2.1</text>
       <line x1="142" y1="-14" x2="142" y2="34" stroke="#31363A"/>
       <text x="168" y="0" fill="#6F777D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">DELIVERY</text>
       <text x="168" y="28" fill="#F6F7F8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="21" font-weight="700">END TO END</text>
