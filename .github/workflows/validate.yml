@@ -54,6 +54,17 @@ jobs:
               raise SystemExit("skill name does not follow Agent Skills naming rules")
           if not description or len(description) > 1024:
               raise SystemExit("skill description must contain 1-1024 characters")
+          compatibility_match = re.search(r"^compatibility:\s*([^\n]+)$", frontmatter, re.MULTILINE)
+          if compatibility_match is not None and len(compatibility_match.group(1).strip()) > 500:
+              raise SystemExit("skill compatibility must contain at most 500 characters")
+          if len(content.splitlines()) > 500:
+              raise SystemExit("SKILL.md must stay under 500 lines; move details into references/")
+
+          for target in re.findall(r"\]\(([^)#\s]+)\)", match.group("body")):
+              if "://" in target:
+                  continue
+              if not (root / target).is_file():
+                  raise SystemExit(f"SKILL.md links to a missing file: {target}")
 
           metadata = metadata_file.read_text(encoding="utf-8")
           required_metadata = ("display_name:", "short_description:", "default_prompt:")
