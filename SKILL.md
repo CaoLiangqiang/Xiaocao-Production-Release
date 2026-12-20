@@ -101,7 +101,7 @@ Derive commands from repository instructions, manifests, task runners, and CI. I
 - isolated install of the built artifact, version or help output, and a representative smoke test;
 - workflow and configuration syntax.
 
-If no trustworthy command exists for a relevant check, report it as unverified with the reason instead of inventing one. Use temporary homes, registries, projects, and credentials, and never mutate real user data unless the user chose a live test. Fix safe release defects with the smallest correct change. Ask only when a fix needs a product or compatibility decision.
+If no trustworthy command exists for a relevant check, report it as unverified with the reason instead of inventing one. Use temporary homes, registries, projects, and credentials, and never mutate real user data unless the user chose a live test. Clean up isolated OS state created by smoke tests—such as temporary preference domains, caches, app-data folders, and helper processes—immediately after each run instead of leaving residue outside the repository. Fix safe release defects with the smallest correct change. Ask only when a fix needs a product or compatibility decision.
 
 Tie validation evidence to the tested commit SHA or to the exact candidate changes tested before committing. Record the check, relevant environment, and observed result. Link CI runs or test reports for that candidate when available. Distinguish passed, failed, and unrun checks.
 
@@ -153,7 +153,12 @@ A successful upload response is not completion. Verify from the consumer side:
 6. Provenance, signatures, checksums, and image digests are present when expected.
 7. The default branch and the required release workflows are green.
 
-Remove dependency directories, build output, tarballs, temporary credentials, and test directories that this release created and that are not deliverables. Leave the default branch synchronized and the user's unrelated changes as they were found.
+Run a final residue audit and cleanup before calling the release complete:
+
+- **Repository and ignored outputs:** Check `git status --short --ignored`, not only `git status --short`, so `.gitignore`-d build outputs, verification screenshots, old test bundles, tarballs, temporary credentials, and dependency directories created by the release do not stay behind. Leave the default branch synchronized and the user's unrelated changes as they were found.
+- **OS temp, preference, cache, and process state:** Inspect temp folders (`/tmp`, `$TMPDIR`, OS user temp dirs), isolated preference/config stores (for example macOS `~/Library/Preferences/*.plist` purged via `defaults delete <domain>` plus file removal so `cfprefsd` drops cached domains, XDG config/cache/state dirs, or Windows AppData/Registry test keys), and running helper or test processes. Guard live production apps and real user configs explicitly, and verify they remain intact after cleanup.
+- **Merged branches and temporary worktrees:** Remove temporary worktrees created for the release and delete only proven-merged release or temporary local branches with safe `git branch -d` (never `-D` without explicit approval).
+- **Session scratch and rollback backups:** Separate durable archived deliverables (committed docs/reports, release assets) from disposable process scratch and rollback snapshots. Do not silently delete rollback backups or host scratch directories that may back chat previews; audit read-only with exact counts and sizes, confirm scope with the user, then delete and verify zero unintended leftovers.
 
 ## 8. Resume an interrupted release
 
@@ -187,6 +192,7 @@ Release <complete | blocked | stopped at <stage>>: <name> <version>
 - Publishing: <trusted publishing or credential model>
 - Follow-ups: <owner decisions or known limitations, or none>
 - Repository: <branch, sync state, restored local changes>
+- Cleanup: <removed temp, ignored, OS-state, and branch/worktree scope; verified remaining backups or none>
 ```
 
 Do not call a release complete while a required registry, tag, release page, workflow, or consumer-side verification is pending.
